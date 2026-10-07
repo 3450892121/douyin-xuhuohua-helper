@@ -610,8 +610,14 @@
       var wrapper = findConversationWrapper();
       var diag = { wrapperFound: !!wrapper, count: 0, innerLen: 0, sample: '' };
       if (wrapper) {
-        diag.innerLen = wrapper.innerHTML ? wrapper.innerHTML.length : 0;
-        diag.sample = (wrapper.innerHTML || '').slice(0, 200);
+        // innerLen / sample 只服务于函数末尾的 window.__xhDiag 诊断输出。此前每个登录 tick 都
+        // 无条件把整棵会话列表序列化成字符串读两遍再扔掉（已登录稳态 = 每账号每天 2.88 万次 × 2），
+        // 而诊断默认关闭，那些字符串没有任何使用者。关闭时一个字节都不碰。
+        if (window.__xhDiag === true) {
+          var wrapperHtml = wrapper.innerHTML || '';
+          diag.innerLen = wrapperHtml.length;
+          diag.sample = wrapperHtml.slice(0, 200);
+        }
         // 会话条目：容器内 role=listitem、会话项、可点击条目等
         var items = wrapper.querySelectorAll(
           'div[role="listitem"], li[role="listitem"], [class*="ConversationItem"], ' +
@@ -1789,6 +1795,8 @@
 
   var loginCheckerTimer = null;
   var lastLoginState = null;
+  var LOGIN_IDLE_SLOW_MS = 30000; // 已登录稳态的检测间隔（未登录/扫码/pending 仍每个 tick 全速）
+  var loginCheckedAt = 0;         // 上一次真正执行 detectLoginState 的时刻
   function dumpFingerprint() {
     try {
       var dp = window.devicePixelRatio || 1;
@@ -1832,7 +1840,14 @@
     intervalMs = intervalMs || 3000; // 1500 → 3000（定频越快越像机器；二维码靠提取去重推送）
     dumpFingerprint();
     loginCheckerTimer = setInterval(function () {
+      // 稳态降频：上一次检测确认已登录后，会话列表不会因为我们去读它而变化，而每 3 秒一遍
+      // 全量 querySelectorAll + 逐条 getBoundingClientRect 是持续的强制布局与垃圾分配。
+      // 未登录/正在扫码/'pending'（页面还在加载）不受影响，仍每个 tick 全速——扫码体验、
+      // 二维码刷新、登录页报错采集的节奏完全不变。掉线判定口径也没放松：主进程同样要求
+      // 会话页持续 45 秒判未登录才回写失效登录态（main.js handleBridge 的 loginState 分支）。
+      if (lastLoginState === true && Date.now() - loginCheckedAt < LOGIN_IDLE_SLOW_MS) return;
       var st = detectLoginState();
+      loginCheckedAt = Date.now();
       if (st === 'pending') return; // 页面加载初期宽限，不比较/不上报/不做未登录处理，避免 !!st 被误报成已登录
       if (st !== lastLoginState) {
         lastLoginState = st;

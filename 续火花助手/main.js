@@ -765,8 +765,17 @@ function acctLabel(accountId) {
  *  （saveCachedFriends），这里把内存与 UI 的口径补齐；四个入口（桥接 handleFriendList / autoParse /
  *  手动 parseFriends / 定时 prepareForSend）统一走它。
  *  warn 里带原始载荷长度：正好等于桥接上限即可判定为截断（用以区分「真抓到 0 条」）。 */
+const FRIEND_LIST_MAX_ROWS = 500; // 与桥接通道 validBridgePayload 的行数上限同口径
 function guardFriendList(accountId, list, rawPayload, via) {
   const clean = dedupeFriends(Array.isArray(list) ? list : []);
+  // 行数闸门放在这里而不是各入口：桥接通道有 500 行上限，但 executeJavaScript 的三个入口
+  // （自动/手动/预刷新）不经桥接，此前页面返回多大就整份驻留 + 落盘 + 推 UI。
+  // 抖音自身会话列表约 100~200 条，超过上限即可判定页面结构异常，截断保住内存与磁盘。
+  if (clean.length > FRIEND_LIST_MAX_ROWS) {
+    logLine('warn', '[好友] ' + acctLabel(accountId) + via + '解析结果 ' + clean.length + ' 条，超过上限 ' +
+      FRIEND_LIST_MAX_ROWS + ' 行，已截断保留前 ' + FRIEND_LIST_MAX_ROWS + ' 条（页面结构可能异常）');
+    clean.length = FRIEND_LIST_MAX_ROWS;
+  }
   if (clean.length) return clean;
   const st = acctState(accountId);
   const rawLen = (typeof rawPayload === 'string') ? rawPayload.length : -1;
@@ -775,6 +784,26 @@ function guardFriendList(accountId, list, rawPayload, via) {
     (rawLen === BRIDGE_MAX_ARG_LEN ? '，正好等于桥接单参数上限 → 基本可判定被截断' : '') + '）');
   return [];
 }
+
+/* ---------------- 好友列表抓取串行闸 ---------------- */
+/* 三个抓取入口（自动读取 / 手动刷新 / 定时预刷新）都直连页面里的 parseFriendList，而注入侧
+ * 没有防重入：并发时两套 60+60+20 步滚动扫描在同一条会话容器上对滚、两份全量结果同时驻留、
+ * 各推一份整表给 UI。这里按账号串行化。
+ * waitMs=0（自动/手动）：撞车就跳过并留日志；定时预刷新传等待窗口——它是到点前唯一的列表
+ * 保险，不能因为用户正好手点了一次刷新而丢掉。
+ * 返回 true 表示拿到本轮抓取权，调用方必须在 finally 里 endFriendParse。 */
+const parseInFlight = new Set();
+async function beginFriendParse(accountId, via, waitMs) {
+  const t0 = Date.now();
+  while (parseInFlight.has(accountId) && Date.now() - t0 < (waitMs || 0)) { await sleep(500); }
+  if (parseInFlight.has(accountId)) {
+    logLine('warn', '[好友] ' + acctLabel(accountId) + via + '请求已跳过：上一轮读取尚未结束（避免两套滚动扫描对滚）');
+    return false;
+  }
+  parseInFlight.add(accountId);
+  return true;
+}
+function endFriendParse(accountId) { parseInFlight.delete(accountId); }
 
 /* ---------------- 抖音窗口导航（统一入口 + 3 秒重复保护） ---------------- */
 /** 唯一的抖音页导航入口：同一账号 3 秒内对同一 URL 只加载一次。
@@ -960,9 +989,12 @@ function autoParse(accountId) {
   st.autoParsed = true;
   const w = wc(accountId); if (!w) return;
   setTimeout(async function () {
+    let locked = false;
     try {
       await ensureOnChat(accountId);
       const w2 = wc(accountId); if (!w2) return;
+      locked = await beginFriendParse(accountId, '自动');
+      if (!locked) { st.autoParsed = false; return; } // 已有读取在跑：本轮放弃并复位闸门，留待下次触发
       const arr = await w2.executeJavaScript('window.DouyinAuto.parseFriendList({}).then(function (j) { return JSON.parse(j); })', true);
       // 空结果视同读取失败——复位一次性闸门允许下次重试，且不覆盖内存/不推空列表给 UI
       const clean = guardFriendList(accountId, arr, arr, '自动');
@@ -975,7 +1007,7 @@ function autoParse(accountId) {
     } catch (e) {
       st.autoParsed = false; // 失败复位一次性闸门：允许下次触发（重新登录/切号拉状态）时自动重试
       logLine('warn', '[自动] 自动读取失败: ' + String(e && e.message || e));
-    }
+    } finally { if (locked) endFriendParse(accountId); } // 只释放自己拿到的闸，早退路径不得替别人解锁
   }, 3500);
 }
 
@@ -1475,6 +1507,10 @@ ipcMain.handle('dsx:ui-invoke', async function (ev, method, args) {
         if (st0.offlineTimer) { try { clearTimeout(st0.offlineTimer); } catch (e) {} st0.offlineTimer = null; }
       }
       if (st0 && st0.win && !st0.win.isDestroyed()) { try { st0.win.destroy(); } catch (e) {} }
+      // 断网拦截器挂在 session 上、不随窗口销毁自动解绑：若该账号删除时正处于离线模式，那个
+      // onBeforeRequest 闭包会一直握着已删账号的整份 state（含 latestFriends）直到进程退出。
+      // 放在窗口销毁之后调用：此时恢复网络不会再触发页面重新加载。
+      try { setNetworkOffline(accountId, false); } catch (e) {}
       accounts.delete(accountId);
       cfg.accounts.splice(idx, 1);
       cfg.activeAccountId = cfg.accounts.length ? cfg.accounts[0].id : '';
@@ -1596,7 +1632,10 @@ ipcMain.handle('dsx:ui-invoke', async function (ev, method, args) {
       const w = wc(accountId); if (!w) return { ok: false, error: '抖音窗口不可用' };
       const ok = await waitForLogin(accountId, 30000);
       if (!ok) { logLine('warn', '[好友] 当前未登录，无法读取列表'); return { ok: false, error: '未登录' }; }
+      let locked = false;
       try {
+        locked = await beginFriendParse(accountId, '手动');
+        if (!locked) return { ok: false, error: '好友列表正在读取中，请稍候再试' };
         const arr = await w.executeJavaScript('window.DouyinAuto.parseFriendList({}).then(function (j) { return JSON.parse(j); })', true);
         // 手动刷新入口必须与其他入口一致经过 dedupeFriends（曾漏了这里，
         // 注入侧双程扫描产生的重复行原样进内存/推 UI，好友列表每个好友并排出现两遍）
@@ -1613,7 +1652,7 @@ ipcMain.handle('dsx:ui-invoke', async function (ev, method, args) {
       } catch (e) {
         logLine('error', '[好友] 解析失败: ' + String(e && e.message || e));
         return { ok: false, error: String(e && e.message || e) };
-      }
+      } finally { if (locked) endFriendParse(accountId); } // 只释放自己拿到的闸
     }
     case 'sendNow': {
       const r = await runSend(accountId, a);
@@ -2129,13 +2168,19 @@ async function prepareForSend(accountId) {
   }
   const w = wc(accountId);
   if (w) {
+    let locked = false;
     try {
-      const arr = await w.executeJavaScript('window.DouyinAuto && window.DouyinAuto.parseFriendList({}).then(function (j) { return JSON.parse(j); })', true);
-      // 与其余三个入口统一走空值闸门（此处原本就有 if(clean.length) 保护，但空结果静默无日志）
-      const clean = guardFriendList(accountId, arr, arr, '预刷新');
-      if (clean.length) { st.latestFriends = clean; saveCachedFriends(accountId, clean); }
-      logLine('info', '[网络] ' + acctLabel(accountId) + '好友列表已刷新（' + (st.latestFriends ? st.latestFriends.length : 0) + ' 条）');
+      // 预刷新是到点前唯一的列表保险：正好撞上别的读取在跑时等上一轮结束（最多 20 秒）再读，而不是放弃
+      locked = await beginFriendParse(accountId, '预刷新', 20000);
+      if (locked) {
+        const arr = await w.executeJavaScript('window.DouyinAuto && window.DouyinAuto.parseFriendList({}).then(function (j) { return JSON.parse(j); })', true);
+        // 与其余三个入口统一走空值闸门（此处原本就有 if(clean.length) 保护，但空结果静默无日志）
+        const clean = guardFriendList(accountId, arr, arr, '预刷新');
+        if (clean.length) { st.latestFriends = clean; saveCachedFriends(accountId, clean); }
+        logLine('info', '[网络] ' + acctLabel(accountId) + '好友列表已刷新（' + (st.latestFriends ? st.latestFriends.length : 0) + ' 条）');
+      }
     } catch (e) { logLine('warn', '[网络] 刷新好友列表失败: ' + String(e && e.message || e)); }
+    finally { if (locked) endFriendParse(accountId); } // 只释放自己拿到的闸
   }
 }
 function clearTimers(st) {
@@ -2502,6 +2547,7 @@ if (typeof module !== 'undefined' && typeof module.exports === 'object') {
     friendAvatarKey: friendAvatarKey, isDefaultAvatarUrl: isDefaultAvatarUrl,
     loadCachedFriends: loadCachedFriends, saveCachedFriends: saveCachedFriends, clearCachedFriends: clearCachedFriends,
     handleFriendList: handleFriendList, guardFriendList: guardFriendList, acctLabel: acctLabel, parseList: parseList,
+    beginFriendParse: beginFriendParse, endFriendParse: endFriendParse,
     scheduleOffline: scheduleOffline, setNetworkOffline: setNetworkOffline, ensureDouyinWindow: ensureDouyinWindow,
     loadSendHistory: loadSendHistory, recordSendHistory: recordSendHistory, clearSendHistory: clearSendHistory, getSendHistory: getSendHistory,
     notifySendResult: notifySendResult, sendToOne: sendToOne, isAllowedNavigationUrl: isAllowedNavigationUrl,

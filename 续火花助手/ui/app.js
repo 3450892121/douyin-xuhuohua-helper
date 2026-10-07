@@ -384,7 +384,9 @@ async function ensureLogin() {
 function extractQr() {
   window.dsx.invoke('extractQr', { accountId: curId() }).then(function (r) { if (r && !r.ok) appendLog('warn', '刷新二维码未生效：' + (r.error || '')); });
 }
-function hideQr() { el('qrImg').hidden = true; el('qrPlaceholder').hidden = false; }
+/* 隐藏二维码时连 src 一起摘掉：base64 串和解码后的位图否则会挂在 img 上直到窗口销毁。
+   安全的依据是二维码事件永远先设 src 再取消隐藏（handleEvent 的 'qr' 分支）。 */
+function hideQr() { var q = el('qrImg'); q.hidden = true; q.removeAttribute('src'); el('qrPlaceholder').hidden = false; }
 async function logout() {
   if (!confirm('确定要退出当前账号吗？\n将清除本应用内该账号的登录态和好友列表缓存（下次需重新扫码并重新读取好友列表），已勾选的续火花目标与定时配置会保留。\n\n提示：退出会同时清掉本机该账号的设备登录痕迹，短时间内反复「退出→重登」在抖音看来是「新设备反复登录」，容易被提示「系统繁忙/操作频繁」。如非必要，请勿连着重复退出登录。')) return;
   appendLog('info', '[界面] 正在退出账号…');
