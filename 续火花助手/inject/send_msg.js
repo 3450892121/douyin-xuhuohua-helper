@@ -248,9 +248,7 @@
 
       // 头部区候选：定位类名含 RightPanel 的面板，取其内不在 notHeaderArea/messageEditor/MessageItem 里的
       // 短文本叶子（文本截断 12 字符，避免带出聊天正文）——这就是「切换校验」要读的标题元素候选
-      var panel = editor;
-      while (panel && panel.parentElement && !/RightPanel/i.test(String(panel.className || ''))) panel = panel.parentElement;
-      if (panel && panel.parentElement) panel = panel.parentElement; // 再上一层，把头部区纳入范围
+      var panel = chatPanel(editor); // 与发送主流程同一定位口径（含头部标题的面板容器）
       var hdr = [];
       if (panel) {
         var cands = panel.querySelectorAll('div,span,p,h1,h2,h3,h4');
@@ -356,12 +354,22 @@
    * 目标昵称一致才算「还在目标会话」；成功必须有「点击发送后新出现的 outgoing 且状态 sent 的
    * 消息行」且输入框已清空；只有历史消息或仅输入框清空都不算成功；结果未知一律不再自动重试。
    * 标题叶子改用 displayed()（真机实测标题宽 0，visible() 会把所有发送卡死在超时）。 ===== */
+  /* 定位「右侧聊天面板」容器（含头部标题 + 消息列表 + 输入区）。
+   * 必须先找 componentsRightPanelnotHeaderArea 再取其父：抖音 2026-10-27 起在输入区
+   * 外面加了一层 DIV.componentsRightPanelinputArea（旧版没有这层），它的类名同样含
+   * "RightPanel"；按「最近的 RightPanel 祖先」返回会把这个 142x76 的输入区外壳当成整个
+   * 面板 → 面板内永远找不到会话标题 → 每次发送都卡到「等待输入框超时」并报
+   * 「无法确认当前聊天对象」（本机 2026-10-27 起 14/14 次全失败的真因）。
+   * 现在：整条祖先链优先找 notHeaderArea（命中即返回其父）；链上完全没有时才回退到
+   * 最近一个含 RightPanel 的祖先（兼容旧结构/将来改版）。 */
   function chatPanel(editor) {
+    var firstRight = null;
     for (var p = editor.parentElement; p; p = p.parentElement) {
-      if (/RightPanelnotHeaderArea/i.test(String(p.className))) return p.parentElement;
-      if (/RightPanel/i.test(String(p.className))) return p;
+      var cls = String(p.className || '');
+      if (/RightPanelnotHeaderArea/i.test(cls)) return p.parentElement;
+      if (!firstRight && /RightPanel/i.test(cls)) firstRight = p;
     }
-    return null;
+    return firstRight;
   }
   function confirmsRecipient(panel) {
     if (!panel || !displayed(panel)) return false;
