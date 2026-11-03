@@ -1,7 +1,7 @@
 {
   "name": "douyin-xuhuohua-helper",
   "productName": "抖音续火花助手",
-  "version": "0.20.29",
+  "version": "0.20.30",
   "description": "抖音续火花助手（桌面版）——扫码登录 -> 好友火花列表 -> 手动/定时自动续火花",
   "license": "MIT",
   "main": "main.js",

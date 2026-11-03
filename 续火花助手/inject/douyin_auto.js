@@ -931,8 +931,11 @@
       var bestScore = 0;
       for (var i = 0; i < imgs.length; i++) {
         var img = imgs[i];
-        var url = img.currentSrc || img.src || '';
+        // 空 src 的 img.src 会解析为当前文档地址；srcset 仍优先使用浏览器选中的 currentSrc。
+        var rawSrc = img.getAttribute('src');
+        var url = img.currentSrc || (rawSrc && rawSrc.trim() ? img.src : '');
         if (!url || /^data:/i.test(url)) continue;
+        if (/^https?:\/\/(?:[^/?#]+\.)?douyin\.com(?:\/(?:chat|messages|jingxuan)(?:[/?#]|$)|\/?(?:[?#]|$))/i.test(url)) continue;
         // 火花/火焰/表情等装饰图标：不参与头像候选
         if (/flame|fire|spark|huohua|emoji|gray_normal|lit_normal|\/icons?\/|_icon\b|icon[_-]/i.test(url.split('?')[0])) continue;
         var score = 1;
@@ -952,7 +955,8 @@
         var bg = styled.style && styled.style.backgroundImage;
         if (bg && /url\(['"]?(http[^'")]+)/i.test(bg)) {
           var mm = /url\(['"]?(http[^'")]+)/i.exec(bg);
-          if (mm && !/flame|fire|spark|huohua|emoji|icon/i.test(mm[1].split('?')[0])) return mm[1];
+          if (mm && !/flame|fire|spark|huohua|emoji|icon/i.test(mm[1].split('?')[0]) &&
+              !/^https?:\/\/(?:[^/?#]+\.)?douyin\.com(?:\/(?:chat|messages|jingxuan)(?:[/?#]|$)|\/?(?:[?#]|$))/i.test(mm[1])) return mm[1];
         }
       }
       return '';
@@ -1109,6 +1113,7 @@
         if (!s || /^data:/i.test(s)) return '';
         s = s.split('#')[0].split('?')[0];
         if (isIconAvatarUrl(s)) return '';
+        if (/^https?:\/\/(?:[^/?#]+\.)?douyin\.com(?:\/(?:chat|messages|jingxuan)(?:[/?#]|$)|\/?(?:[?#]|$))/i.test(s)) return '';
         return s;
       } catch (e) { return ''; }
     }

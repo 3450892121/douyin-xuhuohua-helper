@@ -148,6 +148,7 @@
         var src = String(imgs[i].getAttribute('src') || '');
         if (src.indexOf('http') !== 0) continue;
         if (/flame|fire|spark|huohua|emoji|gray_normal|lit_normal|\/icons?\/|_icon\b|icon[_-]/i.test(src)) continue;
+        if (/^https?:\/\/(?:[^/?#]+\.)?douyin\.com(?:\/(?:chat|messages|jingxuan)(?:[/?#]|$)|\/?(?:[?#]|$))/i.test(src)) continue;
         var r = imgs[i].getBoundingClientRect();
         var area = (r.width || 0) * (r.height || 0);
         if (area > bestArea) { bestArea = area; best = src; }

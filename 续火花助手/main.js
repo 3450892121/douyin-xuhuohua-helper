@@ -550,13 +550,14 @@ function normFriendNick(s) {
 const ICON_AVATAR_RE = /flame|fire|spark|huohua|emoji|gray_normal|lit_normal|\/icons?\/|_icon\b|icon[_-]/i;
 /** 头像 URL 归一化：去掉 query/fragment（抖音 CDN 头像 URL 可能带签名/尺寸
  *  参数，同一对象不同时刻参数不同会让「昵称+头像」指纹失配）；data: 占位图与火花/表情
- *  图标 URL 视为空（懒加载未完成的占位图、被错抓的装饰图标都无法标识人）。 */
+ *  图标与抖音页面 URL 视为空（空 img.src 可能解析为当前聊天页，不能当作头像身份）。 */
 function normFriendAvatar(u) {
   try {
     let s = String(u == null ? '' : u).trim();
     if (!s || /^data:/i.test(s)) return '';
     s = s.split('#')[0].split('?')[0];
     if (ICON_AVATAR_RE.test(s)) return '';
+    if (/^https?:\/\/(?:[^/?#]+\.)?douyin\.com(?:\/(?:chat|messages|jingxuan)(?:[/?#]|$)|\/?(?:[?#]|$))/i.test(s)) return '';
     return s;
   } catch (e) { return ''; }
 }
