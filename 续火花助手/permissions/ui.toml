@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-ui-invoke"
+description = "主界面业务入口"
+commands.allow = ["ui_invoke"]

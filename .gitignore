@@ -1,10 +1,15 @@
 # 数据与隐私（config.json 含 SMTP 授权码密文、send-log.json 含好友昵称）
 续火花助手/data/
 
-# 依赖
+# Rust / Tauri 构建产物与生成文件
+target/
+续火花助手/target/
+续火花助手/gen/
+
+# 历史 / 临时依赖
 node_modules/
 
-# 打包产物（数百 MB 二进制 / 压缩包，不入库）
+# 打包产物（二进制 / 压缩包，通过 GitHub Release 分发，不入库）
 dist/
 build/
 out/
@@ -26,5 +31,4 @@ Thumbs.db
 /notes/
 /AGENTS.md
 /CLAUDE.md
-
 开源发布/

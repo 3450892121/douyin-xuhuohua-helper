@@ -2,138 +2,422 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="v0.20.30">
+<meta name="app-version" content="v1.0.0">
 <meta name="app-ui" content="multi-account">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <title>抖音续火花助手</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header>
-  <div class="title">🔥 抖音续火花助手 <span class="ver">…</span></div>
-  <div class="status"><span id="todayGuard" class="today-guard" title="今天已成功续上火花的好友数"></span><span id="statusDot" class="dot gray"></span><span id="statusText">初始化…</span><span id="netStateLabel" class="netstate" title="抖音页网络状态：联网中=好友可能看到你在线；已断网=好友看不到你在线"></span></div>
-</header>
-<div id="accountTabs" class="account-tabs"></div>
-<main>
-  <div class="contentRow">
-    <div class="colLeft">
-      <section class="panel loginPanel">
-        <h2>登录 <span class="info-icon" data-tip="手机抖音扫码登录，登录态保存在本机，下次免登录。若扫码后弹出安全验证（滑动/短信等），请点「显示抖音页」进页面手动完成认证；「退出账号」清除登录态和好友列表缓存（已勾选目标与定时配置保留）。若登录页提示「系统繁忙 / 操作频繁」：那是抖音侧的频次限制，期间不要连点「刷新二维码」、也不要反复退出重登（短时间内多次登录会加重限制）；软件已不再自动点击登录页，登录过程请手动完成">i</span></h2>
-        <div class="qrbox">
-          <img id="qrImg" alt="登录二维码" hidden>
-          <div id="qrPlaceholder" class="qrph">尚未获取二维码<br>点「刷新二维码」即可扫码登录</div>
-        </div>
-        <div class="btncol">
-          <button id="btnEnsureLogin" class="primary">打开抖音页</button>
-          <button id="btnExtractQr">刷新二维码</button>
-          <button id="btnShowDouyin">显示抖音页</button>
-          <button id="btnLogout" class="btn-logout" title="清除本应用内的登录态和好友列表缓存并回到未登录状态（已勾选目标/定时配置保留）">退出账号</button>
-        </div>
-      </section>
-
-      <section class="panel sendPanel">
-        <h2>发送与定时</h2>
-        <label class="msg">发送内容<textarea id="sendText" rows="2" placeholder="续火花啦 🔥🔥🔥"></textarea></label>
-        <div class="tplRow" id="tplList">
-          <span class="muted">快捷文案：</span>
-        </div>
-        <div class="tplAdd">
-          <input type="text" id="tplInput" placeholder="新增快捷文案…">
-          <button id="btnAddTpl">＋添加</button>
-        </div>
-        <div class="row">
-          <label class="check"><input type="checkbox" id="randomMessage">随机文案 <span class="info-icon" data-tip="开启后，每次发送从下方快捷文案池随机抽一条（天天换着发更像真人）；关闭则固定使用上方「发送内容」">i</span></label>
-        </div>
-        <div class="row twocol">
-          <label>全局时间<br><input type="time" id="sendTime" value="09:00"></label>
-          <label>发送间隔(ms) <span class="info-icon" data-tip="两个好友之间暂停的基准毫秒数（随机间隔开启时作为下限），默认 2000，调太小易被抖音风控">i</span><br><input type="number" id="intervalMs" value="2000" min="500" step="100"></label>
-        </div>
-        <div class="row">
-          <label class="check"><input type="checkbox" id="randomInterval">随机间隔 <span class="info-icon" data-tip="开启后，发送间隔在「发送间隔」到「最大间隔(ms)」之间随机取值，更像真人；关闭则固定使用「发送间隔」">i</span></label>
-          <label>最大间隔(ms)<br><input type="number" id="intervalMaxMs" value="8000" min="500" step="100"></label>
-        </div>
-        <div class="row">
-          <button id="btnSendNow" class="danger">立即续火花</button>
-          <button id="btnSaveCfg">保存配置</button>
-          <button id="btnGenTask" title="生成 Windows 计划任务：程序不开也能每天到点自动续火花一次">生成计划任务</button>
-        </div>
-        <div class="opts">
-          <label class="check"><input type="checkbox" id="autoOn">每日自动续火花 <span class="info-icon" data-tip="程序需常驻（窗口/托盘开着）才到点执行；程序关了请用「生成计划任务」兜底">i</span></label>
-          <label class="check"><input type="checkbox" id="secondTimeEnabled">每日双时段兜底 <span class="info-icon" data-tip="早时段没发成功时，第二时段自动补发一次（可选开关）">i</span></label>
-          <label>第二时段<br><input type="time" id="secondTime" value="21:00"></label>
-          <label class="check"><input type="checkbox" id="skipSent">跳过今天已发过 <span class="info-icon" data-tip="只跳过本工具今天已发送成功的好友，与火花是否亮着无关">i</span></label>
-          <div class="row optrow"><span class="optlabel">关闭时：</span>
-            <label class="rdo"><input type="radio" name="closeBeh" id="closeTray" value="tray" checked>最小化到托盘</label>
-            <label class="rdo"><input type="radio" name="closeBeh" id="closeExit" value="exit">直接退出</label>
-          </div>
-          <div class="row optrow"><span class="optlabel">联网模式：</span>
-            <label class="rdo"><input type="radio" name="netMode" id="netAlways" value="always" checked>一直联网 <span class="info-icon" data-tip="抖音页面始终联网，方便随时手动续火花">i</span></label>
-            <label class="rdo"><input type="radio" name="netMode" id="netAuto" value="auto">续完火花自动断网 <span class="info-icon" data-tip="发送完成后断开抖音页网络，到定时时间自动联网刷新再续火花。仅已登录时生效（未登录保持联网）；断网期间手动发送会自动先联网；检测到登录失效会自动恢复联网">i</span></label>
-          </div>
-          <label class="check"><input type="checkbox" id="notifyOn">邮箱通知</label>
-          <label class="check"><input type="checkbox" id="autoStart">开机自启动（进托盘） <span class="info-icon" data-tip="开机后自动启动并最小化到托盘，不弹主界面（需已登录账号才能自动续火花）；勾选即自动保存并写入系统登录启动项，取消勾选即移除">i</span></label>
-          <div id="autoStartStatus" class="hint" style="margin:2px 0 0 4px;font-size:11px"></div>
-          <label class="check"><input type="checkbox" id="uiParticles">二次元背景粒子 <span class="info-icon" data-tip="开启后界面背景会漂浮爱心/星星等小粒子（纯 CSS 动画，低资源占用，不耗 CPU 逐帧循环）；系统开了「减少动态效果」时自动不显示">i</span></label>
-          <label class="check"><input type="checkbox" id="disableGpu">禁用GPU加速 <span class="info-icon" data-tip="电脑显卡驱动异常导致界面白屏/花屏/闪退时开启此选项（如远程桌面、老显卡）；需重启软件后生效">i</span></label>
-          <details class="smtpPanel">
-            <summary>邮箱 SMTP 配置（点开设置）</summary>
-            <div class="row">
-              <input type="text" id="smtpHost" placeholder="SMTP服务器 如 smtp.163.com" style="flex:1;min-width:0">
-              <input type="number" id="smtpPort" value="465" style="width:64px" title="465=加密, 587=普通+STARTTLS">
-            </div>
-            <div class="row">
-              <input type="text" id="smtpUser" placeholder="发件账号" style="flex:1;min-width:0">
-            </div>
-            <div class="row">
-              <input type="password" id="smtpPass" placeholder="授权码(非登录密码)" style="flex:1;min-width:0">
-              <input type="text" id="smtpTo" placeholder="收件邮箱" style="flex:1;min-width:0">
-            </div>
-            <div class="row">
-              <button id="btnTestMail" class="btn-test" title="用当前填写的 SMTP 配置发一封测试邮件">发送测试邮件</button>
-              <span class="hint">465加密 / 587普通</span>
-            </div>
-          </details>
-        </div>
-        <div id="taskResult" class="taskresult" hidden></div>
-      </section>
+<div class="app-shell">
+  <!-- 左侧导航栏：品牌 + 4 个主页面 + 竖排账号列表 + 底部状态 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">🔥</span>
+      <div class="brand-text">
+        <span class="title">抖音续火花</span>
+        <span class="ver">…</span>
+      </div>
     </div>
 
-    <div class="colFriends">
-      <section class="panel friendPanel">
-        <h2>好友 / 续火花目标 <span id="sentStat" class="muted"></span> <span class="info-icon" data-tip="登录后打开抖音页会自动读取好友列表，也可点「读取好友列表」手动获取">i</span><button id="btnCal" class="cal-icon-btn" type="button" title="续火花日历：查看每天的续火花结果（点击展开，点其他地方或按 Esc 关闭）">📅</button></h2>
-        <div class="row">
-          <button id="btnParseFriends" class="primary">读取好友列表</button>
-          <button id="btnSelectAllSpark">全选有火花</button>
-          <button id="btnSelectNone">全不选</button>
-          <input type="search" id="friendSearch" class="friend-search" placeholder="🔍 搜索昵称/消息…">
-          <span id="selCount" class="muted">已选 0</span>
-          <label class="check inline"><input type="checkbox" id="filterUnsent">只看今天未续</label>
-          <label class="check inline"><input type="checkbox" id="filterSel">只看已选好友</label>
-        </div>
-        <div class="tablewrap">
-          <table>
-            <thead><tr><th></th><th>昵称</th><th>火花</th><th>今日</th><th>独立时间 <span class="info-icon" data-tip="留空 = 用左侧「全局时间」发送；填了则该好友单独在此时发送（需窗口/托盘常驻）">i</span></th><th>最后消息</th></tr></thead>
-            <tbody id="friendBody"><tr class="empty"><td colspan="6">尚未读取。登录后自动获取，或点「读取好友列表」。</td></tr></tbody>
-          </table>
-        </div>
-      </section>
+    <nav class="nav-list" aria-label="主导航">
+      <button type="button" class="nav-item active" id="tabBtnDaily" data-view="home">
+        <svg class="nav-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10.8 2.6c.4 2.4-1.3 3.7-2.2 4.7-1.1 1.2-1.8 2.3-1.8 4a4.2 4.2 0 1 0 8.4 0c0-2.6-1.7-4.5-2.6-5.5-.1 1-.6 1.8-1.4 2.1.5-1.4.4-3.7-.4-5.3Z"/></svg>
+        <span>续火花工作台</span>
+      </button>
+      <button type="button" class="nav-item" id="tabBtnSchedule" data-view="schedule">
+        <svg class="nav-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.2"/><path d="M10 6v4.2l2.8 1.6"/></svg>
+        <span>定时与文案</span>
+      </button>
+      <button type="button" class="nav-item" id="tabBtnSettings" data-view="settings">
+        <svg class="nav-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.6"/><path d="M16.2 12.1a1.3 1.3 0 0 0 .3 1.4l.1.1a1.5 1.5 0 1 1-2.1 2.1l-.1-.1a1.3 1.3 0 0 0-1.4-.3 1.3 1.3 0 0 0-.8 1.2v.2a1.5 1.5 0 0 1-3 0v-.1a1.3 1.3 0 0 0-.9-1.2 1.3 1.3 0 0 0-1.4.3l-.1.1a1.5 1.5 0 1 1-2.1-2.1l.1-.1a1.3 1.3 0 0 0 .3-1.4 1.3 1.3 0 0 0-1.2-.8h-.2a1.5 1.5 0 0 1 0-3h.1a1.3 1.3 0 0 0 1.2-.9 1.3 1.3 0 0 0-.3-1.4l-.1-.1a1.5 1.5 0 1 1 2.1-2.1l.1.1a1.3 1.3 0 0 0 1.4.3h.1a1.3 1.3 0 0 0 .8-1.2v-.2a1.5 1.5 0 0 1 3 0v.1a1.3 1.3 0 0 0 .8 1.2 1.3 1.3 0 0 0 1.4-.3l.1-.1a1.5 1.5 0 1 1 2.1 2.1l-.1.1a1.3 1.3 0 0 0-.3 1.4v.1a1.3 1.3 0 0 0 1.2.8h.2a1.5 1.5 0 0 1 0 3h-.1a1.3 1.3 0 0 0-1.2.8Z"/></svg>
+        <span>系统与邮箱</span>
+        <span id="settingsDot" class="tab-alert-dot" hidden title="邮箱旧授权码需重填"></span>
+      </button>
+      <button type="button" class="nav-item" id="tabBtnLogs" data-view="logs">
+        <svg class="nav-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="14" height="13" rx="2.5"/><path d="M6.5 8 9 10.2 6.5 12.4M10.5 12.4h3"/></svg>
+        <span>运行日志</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-divider"></div>
+
+    <div class="accounts-section">
+      <div class="section-cap">
+        <span>抖音账号</span>
+        <button type="button" id="btnAddAccountQuick" class="cap-add-btn" title="新增一个独立抖音账号">＋ 新增</button>
+      </div>
+      <div id="accountTabs" class="account-tabs"></div>
     </div>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-status-row">
+        <span class="status-pill" title="当前账号抖音登录状态">
+          <span id="statusDot" class="dot gray"></span>
+          <span id="statusText">初始化…</span>
+        </span>
+        <span id="netStateLabel" class="netstate" title="仅指软件内抖音页面的连接状态，不影响电脑正常上网。在线=好友可能看到你在线；离线=抖音页已暂停连接或休眠"></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 右侧全宽主工作区 -->
+  <div class="workspace">
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 id="pageTitle" class="page-title">续火花工作台</h1>
+        <span id="todayGuard" class="today-guard" title="今天已成功续上火花的好友数"></span>
+        <span id="sentStat" class="stat-pill"></span>
+      </div>
+      <div class="topbar-actions">
+        <span id="saveStateHint" class="save-state-hint" aria-live="polite"></span>
+        <button id="btnCal" class="cal-icon-btn" type="button" title="续火花日历：查看每天的续火花结果（点击展开，点其他地方或按 Esc 关闭）">📅 <span>日历</span></button>
+        <button id="btnSaveCfg" class="btn-save-cfg" title="手动立即保存全部配置（修改选项时也会自动保存）">保存配置</button>
+        <button id="btnSendNow" class="danger btn-send-cta">🔥 立即续火花</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="contentRow">
+        <!-- 页面 1：续火花工作台（自适应登录区 + 全宽好友列表） -->
+        <div class="view-pane active" id="viewHome" data-view-pane="home">
+          <section class="panel loginPanel" id="loginPanel">
+            <div class="login-hero">
+              <div class="qrbox" id="qrBox">
+                <img id="qrImg" alt="登录二维码" hidden>
+                <div class="qr-status-wrap">
+                  <span class="qr-check-badge" aria-hidden="true">✓</span>
+                  <div id="qrPlaceholder" class="qrph">尚未获取二维码<br>点「扫码登录」或「刷新二维码」登录</div>
+                </div>
+              </div>
+              <div class="login-meta">
+                <div class="login-meta-head">
+                  <h2>扫码登录抖音 <span class="info-icon" data-tip="手机抖音扫码登录，登录态保存在本机，下次免登录。若扫码后弹出安全验证（滑动/短信等），请点「查看窗口」进页面手动完成认证；若登录页提示「系统繁忙 / 操作频繁」，期间请勿连点刷新二维码或反复退出重登">i</span></h2>
+                  <p class="login-desc">首次使用请扫码登录，登录态仅保存在本机。扫码后如有滑块/短信验证，可点右侧「查看窗口」完成。</p>
+                </div>
+                <div class="login-btn-row">
+                  <div class="login-actions">
+                    <button id="btnEnsureLogin" class="primary" title="打开抖音页面并尝试弹出扫码登录框">扫码 / 登录抖音</button>
+                    <button id="btnExtractQr" title="重新提取页面上的登录二维码">刷新二维码</button>
+                  </div>
+                  <div class="login-summary-chips" id="quickSummaryChips">
+                    <button type="button" class="summary-chip" id="chipSchedule" title="点击前往修改定时计划">⏰ 定时未开</button>
+                    <button type="button" class="summary-chip" id="chipMessage" title="点击前往修改发送文案">💬 文案：…</button>
+                  </div>
+                  <div class="login-quick-actions">
+                    <button id="btnShowDouyin" class="btn-ghost-sm" title="把后台抖音网页显示到前台，便于查看聊天或手动完成滑块/短信验证">查看窗口</button>
+                    <button id="btnLogout" class="btn-logout btn-ghost-sm" title="清除本应用内的登录态和好友列表缓存并回到未登录状态（已勾选目标/定时配置保留）">退出账号</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel friendPanel">
+            <div class="friend-toolbar">
+              <div class="toolbar-left">
+                <button id="btnParseFriends" class="primary">读取好友列表</button>
+                <button id="btnSelectAllSpark" class="btn-soft">全选有火花</button>
+                <button id="btnSelectNone" class="btn-soft">全不选</button>
+                <span id="selCount" class="sel-badge">已选 0</span>
+              </div>
+              <div class="toolbar-right">
+                <div class="search-box">
+                  <svg class="search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/></svg>
+                  <input type="search" id="friendSearch" class="friend-search" placeholder="搜索昵称或最近消息…">
+                </div>
+                <label class="filter-chip" title="只看当前带有火花标识的好友"><input type="checkbox" id="filterSpark"><span>🔥 有火花</span></label>
+                <label class="filter-chip" title="只看今天还未续火花的好友"><input type="checkbox" id="filterUnsent"><span>今日未续</span></label>
+                <label class="filter-chip" title="只看已勾选为续火花目标的好友"><input type="checkbox" id="filterSel"><span>只看已选</span></label>
+                <label class="filter-chip" title="把已勾选的好友置顶显示，方便管理长列表"><input type="checkbox" id="pinSelected"><span>已选置顶</span></label>
+              </div>
+            </div>
+
+            <div class="tablewrap">
+              <table>
+                <colgroup>
+                  <col class="col-chk">
+                  <col class="col-nick">
+                  <col class="col-spark">
+                  <col class="col-today">
+                  <col class="col-time">
+                  <col class="col-msg">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th class="tc"><input type="checkbox" id="chkAllVisible" class="row-chk" title="全选 / 取消全选当前列表中的好友"></th>
+                    <th>好友昵称</th>
+                    <th class="tc">火花</th>
+                    <th class="tc">今日状态</th>
+                    <th class="tc">独立时间 <span class="info-icon" data-tip="留空 = 跟随全局时间；点击「+ 定时」可为该好友单独设置发送时刻">i</span></th>
+                    <th>最近消息</th>
+                  </tr>
+                </thead>
+                <tbody id="friendBody"><tr class="empty"><td colspan="6">尚未读取。登录后自动获取，或点「读取好友列表」。</td></tr></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- 页面 2：定时与文案（宽敞双栏卡片，零挤压） -->
+        <section class="panel sendPanel view-pane" id="viewSchedule" data-view-pane="schedule">
+          <div class="two-col-grid">
+            <div class="card-block">
+              <div class="card-block-head">
+                <div>
+                  <h2>发送文案与快捷池</h2>
+                  <p class="card-sub">自定义续火花消息，支持多条文案随机轮换更像真人</p>
+                </div>
+                <label class="switch-inline" title="开启后，给每位好友单独从下方快捷文案池随机抽一条（同批尽量不重样）；关闭则固定使用上方发送内容">
+                  <input type="checkbox" id="randomMessage" class="switch-input">
+                  <span class="switch-track"></span>
+                  <span class="switch-label">随机文案</span>
+                </label>
+              </div>
+
+              <div class="msg-editor-wrap">
+                <textarea id="sendText" rows="4" placeholder="输入默认续火花消息，例如：顺手续个火花"></textarea>
+                <div id="randomMsgNote" class="inline-tip" hidden>已开启「随机文案」：将给每位好友单独从下方文案池随机抽取一条，同一批发送尽量不重样</div>
+              </div>
+
+              <div class="sub-block">
+                <div class="group-header">
+                  <span class="sub-cap">快捷文案池</span>
+                  <div class="tpl-head-right">
+                    <span id="tplCountBadge" class="muted">点击填入 · 点 × 删除</span>
+                    <button type="button" class="preset-chip preset-reset" id="btnResetTpl" title="用全新 20 条活人感内置文案替换当前文案池（清掉旧版客服腔文案）">一键换新</button>
+                  </div>
+                </div>
+                <div class="preset-row" aria-label="活人感文案包">
+                  <span class="preset-label">活人感词库：</span>
+                  <button type="button" class="preset-chip" data-tpl-pack="daily">＋ 随口日常</button>
+                  <button type="button" class="preset-chip" data-tpl-pack="casual">＋ 熟人松弛</button>
+                  <button type="button" class="preset-chip" data-tpl-pack="minimal">＋ 极简党</button>
+                  <button type="button" class="preset-chip" data-tpl-pack="warm">＋ 轻问候</button>
+                </div>
+                <div class="tplRow" id="tplList"></div>
+                <div class="tplAdd">
+                  <input type="text" id="tplInput" placeholder="输入新的快捷文案，回车或点击添加…">
+                  <button id="btnAddTpl" class="primary">＋ 添加文案</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-block">
+              <div class="card-block-head">
+                <div>
+                  <h2>定时计划与防风控节奏</h2>
+                  <p class="card-sub">托盘常驻时按设定时间自动执行，可与好友独立时间组合使用</p>
+                </div>
+              </div>
+
+              <div class="setting-list">
+                <div class="setting-row">
+                  <label class="switch-row">
+                    <input type="checkbox" id="autoOn" class="switch-input">
+                    <span class="switch-track"></span>
+                    <span class="switch-text">每日自动续火花 <span class="info-icon" data-tip="程序在托盘常驻时到点自动执行；如平时完全退出程序请使用下方计划任务">i</span></span>
+                  </label>
+                  <input type="time" id="sendTime" value="09:00" class="time-pill" title="全局默认自动续火花时间">
+                </div>
+
+                <div class="setting-row">
+                  <label class="switch-row">
+                    <input type="checkbox" id="secondTimeEnabled" class="switch-input">
+                    <span class="switch-track"></span>
+                    <span class="switch-text">双时段补发兜底 <span class="info-icon" data-tip="第一时段未发成功时，在第二时段自动补发一次">i</span></span>
+                  </label>
+                  <input type="time" id="secondTime" value="21:00" class="time-pill" title="第二时段兜底时间">
+                </div>
+
+                <div class="setting-row">
+                  <label class="switch-row">
+                    <input type="checkbox" id="skipSent" class="switch-input">
+                    <span class="switch-track"></span>
+                    <span class="switch-text">跳过今天已发过 <span class="info-icon" data-tip="仅跳过本工具今天已发送成功的好友，与火花是否亮着无关">i</span></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="block-divider"></div>
+
+              <div class="sub-block">
+                <div class="group-header">
+                  <span class="sub-cap">发送节奏 <span id="pacePreview" class="pace-pill">约 2.0 秒/人</span></span>
+                  <label class="switch-inline">
+                    <input type="checkbox" id="randomInterval" class="switch-input">
+                    <span class="switch-track"></span>
+                    <span class="switch-label">随机间隔</span>
+                  </label>
+                </div>
+                <div class="preset-row" aria-label="节奏预设">
+                  <span class="preset-label">快捷预设：</span>
+                  <button type="button" class="preset-chip" data-pace="1500,4000,1">偏快 1.5~4秒</button>
+                  <button type="button" class="preset-chip" data-pace="2000,8000,1">标准 2~8秒</button>
+                  <button type="button" class="preset-chip" data-pace="3000,10000,1">稳妥 3~10秒</button>
+                </div>
+                <div class="row twocol">
+                  <label class="mini-field"><span>基准间隔 (ms)</span><input type="number" id="intervalMs" value="2000" min="500" step="100"></label>
+                  <label class="mini-field"><span>最大间隔 (ms)</span><input type="number" id="intervalMaxMs" value="8000" min="500" step="100"></label>
+                </div>
+              </div>
+
+              <div class="block-divider"></div>
+
+              <div class="sub-block">
+                <div class="group-header">
+                  <span class="sub-cap">离线系统计划任务</span>
+                  <span class="muted">不开软件也能定时唤醒</span>
+                </div>
+                <button id="btnGenTask" class="btn-soft btn-full" title="生成 Windows 计划任务：程序不开也能每天到点自动续火花一次">生成 Windows 计划任务脚本</button>
+                <div id="taskResult" class="taskresult" hidden></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 页面 3：系统与邮箱（宽敞双栏设置页） -->
+        <div class="view-pane" id="viewSettings" data-view-pane="settings">
+          <div class="two-col-grid">
+            <div class="card-block">
+              <div class="card-block-head">
+                <div>
+                  <h2>后台运行与省电</h2>
+                  <p class="card-sub">控制窗口关闭行为、内存回收与开机自启</p>
+                </div>
+              </div>
+
+              <div class="seg-field">
+                <span class="seg-field-label">点 × 关闭主窗口</span>
+                <div class="seg-radio-group">
+                  <label class="seg-radio"><input type="radio" name="closeBeh" id="closeTray" value="tray" checked><span>缩到托盘挂机</span></label>
+                  <label class="seg-radio"><input type="radio" name="closeBeh" id="closeExit" value="exit"><span>直接退出程序</span></label>
+                </div>
+              </div>
+
+              <div class="seg-field">
+                <span class="seg-field-label">抖音页状态 <span class="info-icon" data-tip="仅控制本软件内抖音页的连接，绝不影响电脑正常上网。「续完自动离线」会在发完后断开抖音页，好友看不到你在线">i</span></span>
+                <div class="seg-radio-group">
+                  <label class="seg-radio"><input type="radio" name="netMode" id="netAlways" value="always" checked><span>保持在线</span></label>
+                  <label class="seg-radio"><input type="radio" name="netMode" id="netAuto" value="auto"><span>续完自动离线</span></label>
+                </div>
+                <span class="micro-note">仅控制软件内抖音页，绝不影响电脑正常上网</span>
+              </div>
+
+              <div class="block-divider"></div>
+
+              <div class="setting-list">
+                <div class="setting-row">
+                  <label class="switch-row">
+                    <input type="checkbox" id="lowMemoryMode" checked class="switch-input" aria-label="极低内存模式（空闲自动休眠省内存）">
+                    <span class="switch-track"></span>
+                    <span class="switch-text">极低内存模式 <span class="info-icon" data-tip="默认开启。进托盘后自动释放界面与空闲抖音页（后台仅约 8~10 MB，不丢登录态）；定时前 5 分钟自动唤醒">i</span></span>
+                  </label>
+                  <span class="tag-pill green">省内存推荐</span>
+                </div>
+
+                <div class="setting-row">
+                  <label class="switch-row">
+                    <input type="checkbox" id="autoStart" class="switch-input">
+                    <span class="switch-track"></span>
+                    <span class="switch-text">开机自启动（静默进托盘）</span>
+                  </label>
+                </div>
+                <div id="autoStartStatus" class="hint autostart-hint" style="font-size:11px"></div>
+
+                <div class="setting-row">
+                  <label class="switch-row">
+                    <input type="checkbox" id="disableGpu" class="switch-input">
+                    <span class="switch-track"></span>
+                    <span class="switch-text">禁用 GPU 加速 <span class="info-icon" data-tip="显卡驱动异常导致花屏/白屏时开启，重启软件后生效">i</span></span>
+                  </label>
+                </div>
+
+                <div class="setting-row">
+                  <label class="switch-row">
+                    <input type="checkbox" id="uiParticles" class="switch-input">
+                    <span class="switch-track"></span>
+                    <span class="switch-text">背景漂浮粒子</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-block">
+              <div class="card-block-head">
+                <div>
+                  <h2>邮箱提醒 (SMTP)</h2>
+                  <p class="card-sub">续火花失败或登录失效时自动发邮件告警，授权码经 Windows DPAPI 加密保存</p>
+                </div>
+                <label class="switch-inline" title="开启或关闭邮件通知">
+                  <input type="checkbox" id="notifyOn" class="switch-input">
+                  <span class="switch-track"></span>
+                  <span class="switch-label">开启通知</span>
+                </label>
+              </div>
+
+              <div class="preset-row" aria-label="常用邮箱快捷填充">
+                <span class="preset-label">常用邮箱：</span>
+                <button type="button" class="preset-chip" data-smtp="smtp.qq.com,465">QQ 邮箱</button>
+                <button type="button" class="preset-chip" data-smtp="smtp.163.com,465">163 邮箱</button>
+                <button type="button" class="preset-chip" data-smtp="smtp.126.com,465">126 邮箱</button>
+                <button type="button" class="preset-chip" data-smtp="smtp.gmail.com,465">Gmail</button>
+              </div>
+
+              <details class="smtpPanel" open>
+                <summary>SMTP 服务器与凭据</summary>
+                <div class="smtp-grid">
+                  <div class="row smtp-host-row">
+                    <label class="mini-field" style="flex:1;min-width:0"><span>SMTP 服务器</span><input type="text" id="smtpHost" placeholder="如 smtp.163.com / smtp.qq.com"></label>
+                    <label class="mini-field" style="width:82px"><span>端口</span><input type="number" id="smtpPort" value="465" title="465=SSL 加密，587=强制 STARTTLS 加密（拒绝明文）"></label>
+                  </div>
+                  <label class="mini-field"><span>发件邮箱账号</span><input type="text" id="smtpUser" placeholder="例如 yourname@163.com"></label>
+                  <div class="row twocol">
+                    <label class="mini-field"><span>邮箱授权码</span><input type="password" id="smtpPass" aria-describedby="smtpPassHint" placeholder="授权码（非登录密码）"></label>
+                    <label class="mini-field"><span>收件邮箱</span><input type="text" id="smtpTo" placeholder="接收提醒的邮箱"></label>
+                  </div>
+                  <div id="smtpPassHint" class="hint warn-box" hidden>无法解密旧版授权码。留空会保留原记录，不影响旧版。</div>
+                  <div class="row smtp-actions">
+                    <button id="btnTestMail" class="btn-test" title="用当前填写的 SMTP 配置发一封测试邮件">发送测试邮件</button>
+                    <span class="hint">仅允许 465 SSL / 587 STARTTLS</span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <!-- 页面 4：运行日志（全屏清晰日志终端） -->
+        <div class="view-pane" id="viewLogs" data-view-pane="logs">
+          <div class="card-block log-card">
+            <div class="card-block-head">
+              <div>
+                <h2>实时运行日志</h2>
+                <p class="card-sub">保留最近 600 行，本地持久化日志位于 %APPDATA%\douyin-xuhuohua-helper\data\logs\</p>
+              </div>
+              <button id="btnClearLog" class="btn-soft">清空当前显示</button>
+            </div>
+            <pre id="logBox"></pre>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 底部极简实时状态条：点一下即可跳去日志页 -->
+    <footer class="statusbar" id="statusBarBtn" title="点击查看完整运行日志">
+      <span class="statusbar-tag">最新动态</span>
+      <span id="logPreview" class="log-preview muted">等待事件…</span>
+      <span class="statusbar-link">查看日志 ›</span>
+    </footer>
   </div>
-</main>
-<footer>
-  <details class="logPanel">
-    <summary>运行日志<span class="muted">（点开查看）</span></summary>
-    <div class="footbar"><span class="muted">实时日志</span><button id="btnClearLog">清空</button></div>
-    <pre id="logBox"></pre>
-  </details>
-</footer>
-<!-- 续火花日历浮层：挂在 body 顶层（position:fixed），避免面板 overflow 裁剪与层叠上下文遮挡；
-     默认隐藏，点好友面板标题栏 📅 图标弹出，点浮层外任意处或按 Esc 关闭 -->
+</div>
+
+<!-- 续火花日历浮层：挂在 body 顶层（position:fixed） -->
 <div id="calPopup" class="cal-popup" hidden>
   <div class="calHead">
-    <button id="calPrev" type="button" title="上个月">◀</button>
+    <button id="calPrev" type="button" title="上个月">‹</button>
     <span id="calTitle" class="calTitle"></span>
-    <button id="calNext" type="button" title="下个月">▶</button>
+    <button id="calNext" type="button" title="下个月">›</button>
     <button id="calToday" type="button" title="回到本月">今天</button>
     <button id="calClear" type="button" class="btn-clear" title="清空当前账号的日历记录">清空</button>
   </div>
@@ -141,6 +425,11 @@
   <div class="calGrid" id="calGrid"></div>
   <div class="calLegend"><span class="calDot ok"></span>全部成功&nbsp;<span class="calDot fail"></span>有失败&nbsp;<span class="calDot none"></span>无记录/未到</div>
 </div>
+
+<!-- 轻量 Toast 反馈 -->
+<div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+<script src="tauri-bridge.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

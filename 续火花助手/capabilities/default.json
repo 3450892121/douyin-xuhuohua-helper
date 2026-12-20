@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "仅允许本地主界面调用业务命令并订阅事件。",
+  "windows": ["main"],
+  "permissions": ["allow-ui-invoke", "core:event:allow-listen", "core:event:allow-unlisten"]
+}
