@@ -21,7 +21,7 @@
 
 ## 下载与使用（免安装版）
 
-1. 前往 [Releases](https://github.com/3450892121/douyin-xuhuohua-helper/releases/latest) 下载 `douyin-xuhuohua-helper-v1.0.0-win-x64.7z`（约 5 MB）。
+1. 前往 [Releases](https://github.com/3450892121/douyin-xuhuohua-helper/releases/latest) 下载 `douyin-xuhuohua-helper-v1.0.1-win-x64.7z`（约 3.1 MB）。
 2. 解压后直接双击 **`XHHelper.exe`** 运行（需 Windows 10/11 自带的 Microsoft Edge WebView2 运行时，无需安装 Node 或其他运行库）。
 3. 在「续火花工作台」点「扫码 / 登录抖音」用手机抖音扫码（如需滑块/短信验证点「查看窗口」手动完成）。
 4. 点「读取好友列表」→ 勾选目标好友 → 前往「定时与文案」挑好词库与定时 → 点右上角「立即续火花」或关窗缩到托盘自动挂机。
