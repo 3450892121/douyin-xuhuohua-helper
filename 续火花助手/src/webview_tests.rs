@@ -558,7 +558,7 @@ async fn exercise_lifecycle(app: AppHandle) {
     assert!(!ui.is_visible().unwrap());
     check_ui(
         &ui,
-        r#"document.querySelector('.ver')?.textContent==='v1.0.0'
+        r#"document.querySelector('.ver')?.textContent==='v1.0.1'
         && document.querySelectorAll('.acctTab').length===2
         && document.querySelector('#logBox').textContent.includes('主界面已打开')
         && document.querySelector('#lowMemoryMode').checked
@@ -811,7 +811,7 @@ async fn exercise_lifecycle(app: AppHandle) {
     tray_action(&app, "open");
     until("recreate", || app.get_webview_window("main").is_some()).await;
     let ui = app.get_webview_window("main").unwrap();
-    check_ui(&ui,"document.querySelector('#logBox')?.textContent.includes('内存 PID') && document.querySelector('.ver')?.textContent==='v1.0.0'").await;
+    check_ui(&ui,"document.querySelector('#logBox')?.textContent.includes('内存 PID') && document.querySelector('.ver')?.textContent==='v1.0.1'").await;
     until("second page finished", || {
         logs().iter().filter(|s| s.contains("主界面已打开")).count() == 2
     })

@@ -28,6 +28,38 @@ where
     Err("两次解析结果为空（已保留原有好友列表）".into())
 }
 
+async fn resolve_with_refresh<F, Fut>(
+    name: &str,
+    rows: &[Value],
+    refreshed: &mut bool,
+    refresh: F,
+) -> Result<String, String>
+where
+    F: FnOnce(String) -> Fut,
+    Fut: std::future::Future<Output = Option<Vec<Value>>>,
+{
+    let first = friends::resolve_send_target_id(name, rows);
+    if !first.ambiguous {
+        return Ok(first.id);
+    }
+    if first.reason != "请填写有效昵称" && !*refreshed {
+        *refreshed = true;
+        if let Some(fresh_rows) = refresh(first.reason.clone()).await {
+            return crate::target::resolve(name, &fresh_rows);
+        }
+    }
+    Err(format!("{}，已拒绝发送", first.reason))
+}
+
+// A WebView failure detail can echo the editor contents. Only redact the log copy.
+fn send_error_for_log(detail: &str, message: &str) -> String {
+    let text = message.trim();
+    if text.is_empty() {
+        return detail.to_owned();
+    }
+    detail.replace(text, "[已隐藏]")
+}
+
 fn random_between(lo: u64, hi: u64) -> u64 {
     if hi <= lo {
         return lo;
@@ -102,12 +134,7 @@ impl Runtime {
                 result = async {
                     let generation = web::chat_ready(app, id).await?;
                     self.wait_for_login(id).await?;
-                    read_with_retry(&live, || async {
-                        if !web::same_session(app, id, generation) {
-                            return Err("账号或页面状态已改变，停止读取".into());
-                        }
-                        web::read_list(app, id).await
-                    }).await
+                    self.refresh_friends_in_session(app, id, generation, &live).await
                 } => result,
             }
         }
@@ -117,6 +144,23 @@ impl Runtime {
         }
         self.schedule_idle_reclaim(id);
         result
+    }
+
+    // Both callers already hold the per-account parse gate.
+    async fn refresh_friends_in_session(
+        &self,
+        app: &AppHandle,
+        id: &str,
+        generation: Uuid,
+        live: &Live,
+    ) -> Reply<usize> {
+        read_with_retry(live, || async {
+            if !web::same_session(app, id, generation) {
+                return Err("账号或页面状态已改变，停止读取".into());
+            }
+            web::read_list(app, id).await
+        })
+        .await
     }
 
     async fn wait_for_login(&self, id: &str) -> Reply {
@@ -258,13 +302,14 @@ impl Runtime {
             }
         };
         let mut fails = vec![];
+        let mut refreshed_on_ambiguity = false;
         for (i, t) in targets.iter().enumerate() {
             let name = nick(t);
             let msg = &batch_messages[i];
             let result = tokio::select! {
                 biased;
                 _=live.stop_signal()=>Err("发送已取消".into()),
-                v=self.send_target(id,generation,name,msg)=>v
+                v = self.send_target(id, generation, name, msg, live, &mut refreshed_on_ambiguity) => v
             };
             match result {
                 Ok(()) => {
@@ -274,6 +319,10 @@ impl Runtime {
                     }
                 }
                 Err(e) => {
+                    {
+                        let e = send_error_for_log(&e, msg);
+                        self.log("warn", &format!("[{id}] 发送失败 {name}: {e}"));
+                    }
                     fails.push(format!("{name}: {e}"));
                     if live.cancelled()
                         || !self
@@ -304,13 +353,43 @@ impl Runtime {
         json!({"ok":!live.cancelled(),"done":c.ok,"failed":c.fail,"fails":fails})
     }
 
-    async fn send_target(&self, id: &str, generation: Uuid, name: &str, text: &str) -> Reply {
+    async fn send_target(
+        &self,
+        id: &str,
+        generation: Uuid,
+        name: &str,
+        text: &str,
+        live: &Live,
+        refreshed_on_ambiguity: &mut bool,
+    ) -> Reply {
         let app = self.app()?;
         for attempt in 0..=2 {
+            let target = resolve_with_refresh(
+                name,
+                &self.rows(id),
+                refreshed_on_ambiguity,
+                |reason| async move {
+                    self.log(
+                        "info",
+                        &format!("[{id}] 目标「{name}」缓存存在同名冲突（{reason}），重新读取实时好友列表复核"),
+                    );
+                    match self.refresh_friends_in_session(app, id, generation, live).await {
+                        Ok(n) => {
+                            self.log("info", &format!("[{id}] 实时列表复核完成（{n} 条）"));
+                            Some(self.rows(id))
+                        }
+                        Err(e) => {
+                            self.log("warn", &format!("[{id}] 实时列表复核失败 {e}"));
+                            None
+                        }
+                    }
+                },
+            )
+            .await?;
+            // A refresh may have waited for the page. Recheck before injecting the send.
             if !web::same_session(app, id, generation) || self.account(id).is_err() {
                 return Err("账号或页面状态已改变，停止发送".into());
             }
-            let target = crate::target::resolve(name, &self.rows(id))?;
             let r = web::send_one(app, id, name, text, &target).await?;
             if r.ok {
                 return Ok(());
@@ -350,8 +429,9 @@ impl Runtime {
         } else {
             return;
         };
-        if send_email(&cfg, title, &body).await.is_err() {
-            self.log("warn", "提醒邮件发送失败")
+        match send_email(&cfg, title, &body).await {
+            Ok(_) => self.log("info", &format!("提醒邮件已发送：{title}")),
+            Err(_) => self.log("warn", "提醒邮件发送失败"),
         }
     }
 }
@@ -398,6 +478,96 @@ mod tests {
     use super::*;
     use std::{cell::Cell, future::ready};
     use tokio::time::Instant;
+
+    fn conflicting_avatars() -> [Value; 2] {
+        [
+            json!({"nickname":"甲","avatarUrl":"/old"}),
+            json!({"nickname":"甲","avatarUrl":"/new"}),
+        ]
+    }
+
+    #[test]
+    fn failure_log_hides_echoed_message_and_preserves_other_details() {
+        assert_eq!(
+            send_error_for_log("输入失败「测试正文」 测试正文", " 测试正文 "),
+            "输入失败「[已隐藏]」 [已隐藏]"
+        );
+        let reason = "同名好友存在不同头像，已拒绝发送";
+        assert_eq!(send_error_for_log(reason, "测试正文"), reason);
+        assert_eq!(send_error_for_log(reason, "   "), reason);
+    }
+
+    #[tokio::test]
+    async fn stale_avatar_conflict_clears_after_one_refresh() {
+        let rows = conflicting_avatars();
+        let mut refreshed = false;
+        let mut calls = 0;
+        let result = resolve_with_refresh("甲", &rows, &mut refreshed, |reason| {
+            assert_eq!(reason, "同名好友存在不同头像");
+            calls += 1;
+            ready(Some(vec![rows[1].clone()]))
+        })
+        .await;
+        assert_eq!(result, Ok(String::new()));
+        assert!(refreshed);
+        assert_eq!(calls, 1);
+    }
+
+    #[tokio::test]
+    async fn real_namesakes_stay_blocked_with_only_one_refresh_per_batch() {
+        let rows = conflicting_avatars();
+        let mut refreshed = false;
+        let mut calls = 0;
+        for _ in 0..2 {
+            let result = resolve_with_refresh("甲", &rows, &mut refreshed, |_| {
+                calls += 1;
+                ready(Some(rows.to_vec()))
+            })
+            .await;
+            assert_eq!(result, Err("同名好友存在不同头像，已拒绝发送".into()));
+            assert!(refreshed);
+            assert_eq!(calls, 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_refresh_preserves_refusal_and_consumes_batch_refresh() {
+        let mut refreshed = false;
+        let mut calls = 0;
+        let result = resolve_with_refresh("甲", &conflicting_avatars(), &mut refreshed, |_| {
+            calls += 1;
+            ready(None)
+        })
+        .await;
+        assert_eq!(result, Err("同名好友存在不同头像，已拒绝发送".into()));
+        assert!(refreshed);
+        assert_eq!(calls, 1);
+    }
+
+    #[tokio::test]
+    async fn invalid_names_never_trigger_refresh() {
+        let mut refreshed = false;
+        for name in ["   ", "\u{feff}"] {
+            let result = resolve_with_refresh(name, &[], &mut refreshed, |_| async {
+                panic!("无效昵称不应触发重读")
+            })
+            .await;
+            assert_eq!(result, Err("请填写有效昵称，已拒绝发送".into()));
+            assert!(!refreshed);
+        }
+    }
+
+    #[tokio::test]
+    async fn unique_target_keeps_id_without_consuming_refresh() {
+        let mut refreshed = false;
+        let rows = [json!({"nickname":"甲","id":"acct-a"})];
+        let result = resolve_with_refresh("甲", &rows, &mut refreshed, |_| async {
+            panic!("唯一目标不应触发重读")
+        })
+        .await;
+        assert_eq!(result, Ok("acct-a".into()));
+        assert!(!refreshed);
+    }
 
     #[tokio::test(start_paused = true)]
     async fn empty_read_retries_once_without_reusing_stale_cache() {

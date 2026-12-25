@@ -1001,6 +1001,9 @@
     } catch (e) { return ''; }
   }
 
+  // 冷启动首屏可能先显示缓存头像，等远端数据刷新后再开始两轮采集。
+  var CHAT_HYDRATE_GRACE_MS = 3000;
+
   /** 完整解析会话列表，返回 JSON 数组 — 一次性全量滚动到末尾（不再依赖 scrollCount 固定次数）。
    *  scrollCount / scrollDelayMs 参数保留兼容旧调用；实际滚动策略已改为：
    *   - 最多 3 轮大循环，一轮空则刷新页面重试
@@ -1014,6 +1017,9 @@
       return Promise.resolve().then(function () {
         // 等待会话列表容器就绪（登录成功瞬间可能正在重渲染 DOM），最多约 5 秒
         return waitListReady(20, 250);
+      }).then(function (ready) {
+        var remain = CHAT_HYDRATE_GRACE_MS - (Date.now() - injectedAt);
+        if (ready && remain > 0) return sleep(remain);
       }).then(function () {
         return scrollAndCollect(scrollCount, scrollDelayMs);
       }).then(function (items) {

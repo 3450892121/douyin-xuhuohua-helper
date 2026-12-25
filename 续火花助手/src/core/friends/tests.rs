@@ -189,6 +189,17 @@ fn c4_cache_self_heals_keeps_data_on_empty_and_clears_by_account() {
 fn c5_c7_injection_collects_values_and_bounds_preview() {
     // Static contract for the embedded script. No browser is started.
     let js = include_str!("../../../inject/douyin_auto.js");
+    assert!(js.contains("var CHAT_HYDRATE_GRACE_MS = 3000;"));
+    let grace = js
+        .split_once("return waitListReady(20, 250);")
+        .unwrap()
+        .1
+        .split_once("return scrollAndCollect(scrollCount, scrollDelayMs);")
+        .unwrap()
+        .0;
+    assert!(grace.contains(".then(function (ready)"));
+    assert!(grace.contains("var remain = CHAT_HYDRATE_GRACE_MS - (Date.now() - injectedAt);"));
+    assert!(grace.contains("if (ready && remain > 0) return sleep(remain);"));
     let collect = js
         .split_once("function collectOnce()")
         .unwrap()

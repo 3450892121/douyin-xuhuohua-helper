@@ -144,7 +144,7 @@ async fn bundled_assets_versions_csp_and_least_privilege() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
     let version = env!("CARGO_PKG_VERSION");
-    assert_eq!(version, "1.0.0");
+    assert_eq!(version, "1.0.1");
     let (_dir, rt) = runtime::fixture();
     assert_eq!(
         rt.invoke("getConfig", json!({})).await["appVersion"],
